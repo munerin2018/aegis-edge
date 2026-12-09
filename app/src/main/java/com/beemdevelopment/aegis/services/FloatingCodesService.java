@@ -5,6 +5,7 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.PixelFormat;
@@ -25,6 +26,7 @@ import android.widget.FrameLayout;
 import android.widget.TextView;
 
 import androidx.core.app.NotificationCompat;
+import androidx.core.content.ContextCompat;
 
 import com.beemdevelopment.aegis.R;
 import com.beemdevelopment.aegis.ui.FloatingCodesActivity;
@@ -34,6 +36,10 @@ import java.util.Collections;
 public class FloatingCodesService extends Service {
     private static final String CHANNEL = "floating_codes";
     public static final String ACTION_STATE_CHANGED = "com.beemdevelopment.aegis.FLOATING_STATE_CHANGED";
+    /** 有効/無効フラグと位置を保存するファイル。再起動後も保持される。 */
+    public static final String PREFS = "floating_shortcut_position";
+    /** ユーザーが明示的に停止するまで true。起動時にサービスを復元する判断に使う。 */
+    public static final String KEY_ENABLED = "enabled";
     private static volatile boolean running;
     private WindowManager windows;
     private FrameLayout shortcut;
@@ -62,14 +68,38 @@ public class FloatingCodesService extends Service {
 
     public static boolean isRunning() { return running; }
 
+    /**
+     * 保存された有効フラグを見てサービスを復元する。起動時(ユーザーロック解除後)から呼ぶ。
+     * オーバーレイ描画権限がない、またはユーザーがまだロックされている場合は何もしない。
+     */
+    public static void restoreIfNeeded(Context context) {
+        if (!Settings.canDrawOverlays(context)) return;
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        if (!prefs.getBoolean(KEY_ENABLED, false)) return;
+        try {
+            ContextCompat.startForegroundService(context, new Intent(context, FloatingCodesService.class));
+        } catch (RuntimeException e) {
+            // 起動できない状態(ロック中・背景制限)なら次の USER_UNLOCKED で再試行する
+        }
+    }
+
     private void setRunning(boolean active) {
         running = active;
+        if (active && positionPrefs != null) {
+            positionPrefs.edit().putBoolean(KEY_ENABLED, true).apply();
+        }
         sendBroadcast(new Intent(ACTION_STATE_CHANGED).setPackage(getPackageName()));
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (!Settings.canDrawOverlays(this)) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        positionPrefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        // 明示的に停止されていない限り、システムがサービスを再起動したとき(intent==null)も復元する。
+        if (!positionPrefs.getBoolean(KEY_ENABLED, false)) {
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -85,7 +115,7 @@ public class FloatingCodesService extends Service {
                 .setContentIntent(pending).setOngoing(true).build());
         if (shortcut == null) {
             windows = (WindowManager) getSystemService(WINDOW_SERVICE);
-            positionPrefs = getSharedPreferences("floating_shortcut_position", MODE_PRIVATE);
+            positionPrefs = getSharedPreferences(PREFS, MODE_PRIVATE);
             onLeft = positionPrefs.getBoolean("left", false);
             hidden = positionPrefs.getBoolean("hidden", false);
             float density = getResources().getDisplayMetrics().density;
@@ -153,6 +183,8 @@ public class FloatingCodesService extends Service {
                     if (isOverRemoveTarget(event)) {
                         dragging = false;
                         hideRemoveTarget();
+                        // ユーザーの明示的な停止: 再起動後に自動起動しない
+                        positionPrefs.edit().putBoolean(KEY_ENABLED, false).apply();
                         stopSelf();
                     } else {
                         finishDrag();
@@ -213,7 +245,8 @@ public class FloatingCodesService extends Service {
                 stopSelf();
             }
         }
-        return START_NOT_STICKY;
+        // kill されてもシステムがサービスを復元し、保存された有効フラグから画面端のショートカットを再表示する。
+        return START_STICKY;
     }
 
     private void startDrag() {
