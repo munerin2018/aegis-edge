@@ -1,5 +1,7 @@
 package com.beemdevelopment.aegis.services;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -21,6 +23,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.ImageView;
 import android.widget.FrameLayout;
 import android.widget.TextView;
@@ -40,6 +43,8 @@ public class FloatingCodesService extends Service {
     public static final String PREFS = "floating_shortcut_position";
     /** ユーザーが明示的に停止するまで true。起動時にサービスを復元する判断に使う。 */
     public static final String KEY_ENABLED = "enabled";
+    /** 画面端アイコンのスライド表示・収納にかかる時間(ms)。 */
+    private static final long SLIDE_ANIMATION_MS = 260;
     private static volatile boolean running;
     private WindowManager windows;
     private FrameLayout shortcut;
@@ -86,7 +91,8 @@ public class FloatingCodesService extends Service {
     private void setRunning(boolean active) {
         running = active;
         if (active && positionPrefs != null) {
-            positionPrefs.edit().putBoolean(KEY_ENABLED, true).apply();
+            // commit() で同期保存し、直後のシャットダウンでも有効フラグを残す。
+            positionPrefs.edit().putBoolean(KEY_ENABLED, true).commit();
         }
         sendBroadcast(new Intent(ACTION_STATE_CHANGED).setPackage(getPackageName()));
     }
@@ -98,11 +104,14 @@ public class FloatingCodesService extends Service {
             return START_NOT_STICKY;
         }
         positionPrefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-        // 明示的に停止されていない限り、システムがサービスを再起動したとき(intent==null)も復元する。
-        if (!positionPrefs.getBoolean(KEY_ENABLED, false)) {
+        // システムによる再起動(intent==null)の場合は、明示的に停止されていない限り復元する。
+        // メニューからの明示的な開始では、過去に停止フラグが残っていても起動できるようにする。
+        if (intent == null && !positionPrefs.getBoolean(KEY_ENABLED, false)) {
             stopSelf();
             return START_NOT_STICKY;
         }
+        // シャットダウンやプロセス終了に備え、有効フラグを即時に保存する。
+        positionPrefs.edit().putBoolean(KEY_ENABLED, true).commit();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             getSystemService(NotificationManager.class).createNotificationChannel(
                     new NotificationChannel(CHANNEL, getString(R.string.floating_title), NotificationManager.IMPORTANCE_LOW));
@@ -117,7 +126,10 @@ public class FloatingCodesService extends Service {
             windows = (WindowManager) getSystemService(WINDOW_SERVICE);
             positionPrefs = getSharedPreferences(PREFS, MODE_PRIVATE);
             onLeft = positionPrefs.getBoolean("left", false);
-            hidden = positionPrefs.getBoolean("hidden", false);
+            // 起動時は収納状態(hidden)を引き継がず、通常のバーとして見える状態に戻す。
+            // 収納状態を保存したまま復元すると、シャットダウン後に細い縁しか見えなくなる。
+            hidden = false;
+            positionPrefs.edit().putBoolean("hidden", false).apply();
             float density = getResources().getDisplayMetrics().density;
             shortcut = new FrameLayout(this);
             shortcut.setClipChildren(true);
@@ -125,17 +137,17 @@ public class FloatingCodesService extends Service {
             shortcut.setClickable(true);
             icon = new ImageView(this);
             icon.setImageDrawable(getApplicationInfo().loadIcon(getPackageManager()));
-            icon.setAlpha(0.55f);
+            icon.setAlpha(0.85f);
             iconSize = (int) (48 * density);
             visibleWidth = (int) (40 * density);
-            hiddenWidth = Math.max(1, (int) (8 * density));
+            hiddenWidth = Math.max(1, (int) (10 * density));
             verticalMargin = (int) (16 * density);
             touchHeight = iconSize + 2 * verticalMargin;
             shortcut.addView(icon, new FrameLayout.LayoutParams(iconSize, iconSize,
                     (onLeft ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL));
             edgeBar = new View(this);
             GradientDrawable barBackground = new GradientDrawable();
-            barBackground.setColor(0x992ad7e8);
+            barBackground.setColor(0xc82ad7e8);
             barBackground.setCornerRadius(4 * density);
             edgeBar.setBackground(barBackground);
             shortcut.addView(edgeBar, new FrameLayout.LayoutParams(hiddenWidth, iconSize,
@@ -184,7 +196,7 @@ public class FloatingCodesService extends Service {
                         dragging = false;
                         hideRemoveTarget();
                         // ユーザーの明示的な停止: 再起動後に自動起動しない
-                        positionPrefs.edit().putBoolean(KEY_ENABLED, false).apply();
+                        positionPrefs.edit().putBoolean(KEY_ENABLED, false).commit();
                         stopSelf();
                     } else {
                         finishDrag();
@@ -235,6 +247,7 @@ public class FloatingCodesService extends Service {
             });
             try {
                 windows.addView(shortcut, shortcutParams);
+                setExpanded(false);
                 setRunning(true);
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     shortcut.post(() -> shortcut.setSystemGestureExclusionRects(Collections.singletonList(
@@ -307,17 +320,52 @@ public class FloatingCodesService extends Service {
     private void setExpanded(boolean show) {
         if (shortcut == null || shortcutParams == null) return;
         expanded = show;
-        updateHiddenAppearance();
-        icon.setAlpha(show ? 1f : 0.55f);
+        // アイコンとバーを同時に表示し、スライドアニメーション中にクロスフェードさせる。
+        // アイコンを即座に消すと「ピッ」と切り替わって見えるため、表示・非表示はアニメーション終了後に確定する。
+        icon.setVisibility(View.VISIBLE);
+        edgeBar.setVisibility(View.VISIBLE);
+        updateEdgeBarWidth();
+        icon.setAlpha(show ? 1f : 0.85f);
         if (slideAnimator != null) slideAnimator.cancel();
         slideAnimator = ValueAnimator.ofInt(shortcutParams.width, show ? iconSize : visibleWidth);
-        slideAnimator.setDuration(160);
+        slideAnimator.setDuration(SLIDE_ANIMATION_MS);
+        slideAnimator.setInterpolator(new DecelerateInterpolator());
         slideAnimator.addUpdateListener(animation -> {
             shortcutParams.width = (int) animation.getAnimatedValue();
+            float fraction = animation.getAnimatedFraction();
+            float target = show ? 1f : 0f;
+            if (show) {
+                icon.setAlpha(0.85f + (target - 0.85f) * fraction);
+                edgeBar.setAlpha(1f - fraction);
+            } else {
+                icon.setAlpha(0.85f);
+                edgeBar.setAlpha(fraction);
+            }
             updateIconOffset(shortcutParams.width);
             windows.updateViewLayout(shortcut, shortcutParams);
         });
+        slideAnimator.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                applyExpandedState();
+            }
+        });
         slideAnimator.start();
+    }
+
+    private void applyExpandedState() {
+        if (shortcut == null) return;
+        icon.setVisibility(expanded && !hidden ? View.VISIBLE : View.INVISIBLE);
+        edgeBar.setVisibility(expanded && !hidden ? View.INVISIBLE : View.VISIBLE);
+        edgeBar.setAlpha(1f);
+        updateEdgeBarWidth();
+    }
+
+    private void updateEdgeBarWidth() {
+        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) edgeBar.getLayoutParams();
+        params.width = hidden ? Math.max(1, hiddenWidth / 2) : hiddenWidth;
+        params.gravity = (onLeft ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL;
+        edgeBar.setLayoutParams(params);
     }
 
     private void updateIconOffset(int width) {
@@ -328,17 +376,15 @@ public class FloatingCodesService extends Service {
     private void setHidden(boolean value) {
         hidden = value;
         positionPrefs.edit().putBoolean("hidden", value).apply();
-        updateHiddenAppearance();
-        if (value) setExpanded(false);
+        if (value) {
+            setExpanded(false);
+        } else {
+            applyExpandedState();
+        }
     }
 
     private void updateHiddenAppearance() {
-        icon.setVisibility(expanded && !hidden ? View.VISIBLE : View.INVISIBLE);
-        edgeBar.setVisibility(expanded && !hidden ? View.INVISIBLE : View.VISIBLE);
-        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) edgeBar.getLayoutParams();
-        params.width = hidden ? Math.max(1, hiddenWidth / 2) : hiddenWidth;
-        params.gravity = (onLeft ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL;
-        edgeBar.setLayoutParams(params);
+        applyExpandedState();
     }
 
     private void showRemoveTarget() {
@@ -398,6 +444,8 @@ public class FloatingCodesService extends Service {
             windows.removeView(shortcut);
             shortcut = null;
         }
+        // 有効フラグはここでは落とさない。明示的な停止時には呼び出し側で無効化済みであり、
+        // プロセス終了時にフラグを維持することで、次回起動時に画面端ショートカットを復元できる。
         setRunning(false);
         super.onDestroy();
     }

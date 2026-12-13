@@ -1122,6 +1122,9 @@ public class MainActivity extends AegisActivity implements EntryListView.Listene
             }
         } else if (itemId == R.id.action_floating_codes) {
             if (FloatingCodesService.isRunning()) {
+                // 明示的な停止: 再起動後に自動復元されないよう有効フラグを落とす。
+                getSharedPreferences(FloatingCodesService.PREFS, MODE_PRIVATE)
+                        .edit().putBoolean(FloatingCodesService.KEY_ENABLED, false).commit();
                 stopService(new Intent(this, FloatingCodesService.class));
                 Toast.makeText(this, R.string.floating_stopped, Toast.LENGTH_SHORT).show();
             } else if (!Settings.canDrawOverlays(this)) {
