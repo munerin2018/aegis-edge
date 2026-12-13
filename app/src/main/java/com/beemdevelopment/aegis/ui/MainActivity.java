@@ -1174,9 +1174,21 @@ public class MainActivity extends AegisActivity implements EntryListView.Listene
     }
 
     private void startFloatingCodes() {
-        Intent service = new Intent(this, com.beemdevelopment.aegis.services.FloatingCodesService.class);
-        androidx.core.content.ContextCompat.startForegroundService(this, service);
-        Toast.makeText(this, R.string.floating_started, Toast.LENGTH_LONG).show();
+        if (!Settings.canDrawOverlays(this)) {
+            Toast.makeText(this, R.string.floating_permission, Toast.LENGTH_LONG).show();
+            floatingPermissionLauncher.launch(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + getPackageName())));
+            return;
+        }
+        try {
+            Intent service = new Intent(this, com.beemdevelopment.aegis.services.FloatingCodesService.class);
+            androidx.core.content.ContextCompat.startForegroundService(this, service);
+            Toast.makeText(this, R.string.floating_started, Toast.LENGTH_LONG).show();
+        } catch (RuntimeException e) {
+            // 権限画面から戻った直後などに開始できない場合があるため、理由を表示して再試行を促す。
+            Log.e("FloatingCodes", "Failed to start floating codes service", e);
+            Toast.makeText(this, R.string.floating_start_failed, Toast.LENGTH_LONG).show();
+        }
     }
 
     private void collapseSearchView() {

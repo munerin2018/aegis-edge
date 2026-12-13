@@ -12,6 +12,7 @@
     <string name="floating_empty">No entries</string>
     <string name="floating_copied">Code copied</string>
     <string name="floating_error">Unable to open the vault</string>
+    <string name="floating_start_failed">Could not start floating codes. Allow display over other apps, then try again.</string>
     <style name="Theme.Aegis.FloatingCodes" parent="Theme.Material3.DayNight.Dialog">
         <item name="android:windowCloseOnTouchOutside">true</item>
     </style>

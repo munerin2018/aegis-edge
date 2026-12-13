@@ -12,4 +12,5 @@
     <string name="floating_empty">登録された項目はありません</string>
     <string name="floating_copied">コードをコピーしました</string>
     <string name="floating_error">保管庫を開けませんでした</string>
+    <string name="floating_start_failed">画面端の認証コードを開始できませんでした。他のアプリの上への表示を許可して、もう一度お試しください。</string>
 </resources>

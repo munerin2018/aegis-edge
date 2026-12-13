@@ -18,6 +18,7 @@ import android.os.IBinder;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.DisplayMetrics;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -254,7 +255,11 @@ public class FloatingCodesService extends Service {
                             new Rect(0, 0, shortcut.getWidth(), shortcut.getHeight()))));
                 }
             } catch (RuntimeException e) {
+                // 権限不足などでウィンドウを追加できない場合は、理由を残してサービスを止める。
+                // メニュー表示は ACTION_STATE_CHANGED の受信側で実状態に同期される。
+                Log.e("FloatingCodes", "Failed to add floating shortcut window", e);
                 shortcut = null;
+                sendBroadcast(new Intent(ACTION_STATE_CHANGED).setPackage(getPackageName()));
                 stopSelf();
             }
         }
