@@ -29,7 +29,8 @@ android {
         applicationId "${packageName}"
         minSdkVersion 23
         targetSdkVersion 36
-        versionCode 82
+        // 端末への上書き更新を可能にするため、配布のたびに引き上げる(同一versionCodeでは更新できない)。
+        versionCode 83
         versionName "3.4.3"
         multiDexEnabled true
         buildConfigField "String", "GIT_HASH", "\"${getGitHash()}\""
