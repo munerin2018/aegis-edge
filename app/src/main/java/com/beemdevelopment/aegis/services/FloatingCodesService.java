@@ -155,8 +155,10 @@ public class FloatingCodesService extends Service {
                     (onLeft ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL));
             int type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                     ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE;
+            // FLAG_SECURE を付けるとスクリーンショットで端の領域が黒くなるため付けない。
+            // 認証コード一覧画面自体は FloatingCodesActivity 側で保護されている。
             shortcutParams = new WindowManager.LayoutParams(visibleWidth, touchHeight, type,
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_SECURE
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                             | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
                     PixelFormat.TRANSLUCENT);
             shortcutParams.gravity = (onLeft ? Gravity.LEFT : Gravity.RIGHT) | Gravity.TOP;
@@ -167,10 +169,9 @@ public class FloatingCodesService extends Service {
             updateHiddenAppearance();
             updateIconOffset(visibleWidth);
             shortcut.setOnClickListener(v -> {
-                if (hidden) setHidden(false);
-                if (!expanded) {
-                    setExpanded(true);
-                } else {
+                // タップでは展開しない（内側スワイプでのみ展開する）。
+                // 展開中にタップしたときだけ認証コード一覧を開く。
+                if (expanded) {
                     setExpanded(false);
                     startActivity(open);
                 }
@@ -215,9 +216,10 @@ public class FloatingCodesService extends Service {
                         movementStartTime = SystemClock.uptimeMillis();
                     }
                     boolean moved = Math.max(Math.abs(delta), Math.abs(deltaY)) >= 6 * density;
+                    // 横移動が主方向なら展開/収納を優先し、縦移動が主方向のときだけドラッグする。
+                    // 150ms経過だけでドラッグ側へ倒すと、ゆっくりした内側スワイプが効かなくなるため外す。
                     boolean moveShortcut = event.getActionMasked() == MotionEvent.ACTION_MOVE && moved
-                            && (Math.abs(deltaY) > Math.abs(delta)
-                            || movementStartTime - touchDownTime >= 150);
+                            && Math.abs(deltaY) > Math.abs(delta);
                     if (moveShortcut) {
                         v.setPressed(false);
                         v.cancelLongPress();
@@ -406,8 +408,8 @@ public class FloatingCodesService extends Service {
         int type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE;
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(size, size, type,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-                        | WindowManager.LayoutParams.FLAG_SECURE, PixelFormat.TRANSLUCENT);
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                PixelFormat.TRANSLUCENT);
         params.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
         params.y = (int) (48 * density);
         params.alpha = 0.75f;
