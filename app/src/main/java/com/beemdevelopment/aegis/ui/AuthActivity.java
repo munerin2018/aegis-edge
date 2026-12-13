@@ -129,7 +129,34 @@ public class AuthActivity extends AegisActivity {
 
         // only show the biometric prompt if the api version is new enough, permission is granted, a scanner is found and a biometric slot is found
         _slots = _vaultFile.getHeader().getSlots();
-        if (_slots.has(BiometricSlot.class) && BiometricsHelper.isAvailable(this)) {
+        boolean hasBiometricSlot = _slots.has(BiometricSlot.class);
+        final int biometricInfoRes;
+        if (!hasBiometricSlot) {
+            // 生体認証スロットが無い場合は、理由を表示する（「消えた」ように見えるのを防ぐ）。
+            biometricInfoRes = R.string.biometric_not_set_up;
+        } else if (!BiometricsHelper.isAvailable(this)) {
+            // スロットはあるが、指紋が登録されていない等の理由で使えない場合も理由を表示する。
+            biometricInfoRes = BiometricsHelper.isNoBiometricsEnrolled(this)
+                    ? R.string.biometric_no_fingerprints
+                    : R.string.biometric_unavailable;
+        } else {
+            biometricInfoRes = 0;
+        }
+        if (biometricInfoRes != 0) {
+            TextView infoText = findViewById(R.id.text_biometric_info);
+            if (infoText != null) {
+                infoText.setText(biometricInfoRes);
+            }
+            boxBiometricInfo.setVisibility(View.VISIBLE);
+            // 初回表示ではレイアウトが確定する前に可視化されるため、次フレームで再適用する。
+            boxBiometricInfo.post(() -> {
+                if (infoText != null) {
+                    infoText.setText(biometricInfoRes);
+                }
+                boxBiometricInfo.setVisibility(View.VISIBLE);
+            });
+        }
+        if (hasBiometricSlot && BiometricsHelper.isAvailable(this)) {
             boolean invalidated = false;
 
             try {

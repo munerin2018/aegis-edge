@@ -992,6 +992,8 @@ public class MainActivity extends AegisActivity implements EntryListView.Listene
             }
         }
 
+        FloatingCodesService.restoreIfNeeded(this);
+
         if (!_vaultManager.isVaultLoaded()) {
             startAuthActivity(false);
         } else if (_loaded) {

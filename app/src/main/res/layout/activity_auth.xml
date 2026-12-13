@@ -36,9 +36,23 @@
                 android:textSize="32sp"/>
 
             <LinearLayout
+                android:id="@+id/box_biometric_info"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
+                android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
+                android:orientation="horizontal"
+                android:visibility="gone">
+                <TextView
+                    android:id="@+id/text_biometric_info"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:text="@string/invalidated_biometrics" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
                 android:orientation="vertical">
 
                 <com.google.android.material.textfield.TextInputLayout
@@ -100,19 +114,6 @@
                     android:minWidth="125dp"
                     android:text="@string/auth_use_biometrics"
                     android:visibility="gone" />
-
-                <LinearLayout
-                    android:id="@+id/box_biometric_info"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:visibility="gone">
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:gravity="center"
-                        android:text="@string/invalidated_biometrics" />
-                </LinearLayout>
             </LinearLayout>
 
         </LinearLayout>

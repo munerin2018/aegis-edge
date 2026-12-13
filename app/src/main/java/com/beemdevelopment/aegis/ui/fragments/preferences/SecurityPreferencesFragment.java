@@ -120,6 +120,11 @@ public class SecurityPreferencesFragment extends PreferencesFragment {
                             .setNegativeButtonText(getString(android.R.string.cancel))
                             .build();
                     initializer.authenticate(info);
+                } else if (BiometricsHelper.isNoBiometricsEnrolled(requireContext())) {
+                    // 指紋自体が端末に登録されていない場合は、まずAndroid設定での登録を案内する。
+                    Dialogs.showErrorDialog(requireContext(), R.string.biometric_no_fingerprints, (CharSequence) null);
+                } else {
+                    Dialogs.showErrorDialog(requireContext(), R.string.biometric_unavailable, (CharSequence) null);
                 }
             } else {
                 // remove the biometric slot
@@ -275,6 +280,18 @@ public class SecurityPreferencesFragment extends PreferencesFragment {
             boolean canUseBio = BiometricsHelper.isAvailable(requireContext());
             _setPasswordPreference.setEnabled(!multiPassword);
             _biometricsPreference.setEnabled(canUseBio && !multiBio);
+            // 使えない理由をサマリに表示して、黙って無効になるのを防ぐ。
+            if (_biometricsPreference != null) {
+                if (!canUseBio) {
+                    _biometricsPreference.setSummary(BiometricsHelper.isNoBiometricsEnrolled(requireContext())
+                            ? R.string.biometric_no_fingerprints
+                            : R.string.biometric_unavailable);
+                } else if (!slots.has(BiometricSlot.class)) {
+                    _biometricsPreference.setSummary(R.string.biometric_not_set_up);
+                } else {
+                    _biometricsPreference.setSummary(R.string.pref_biometrics_summary);
+                }
+            }
             _biometricsPreference.setChecked(slots.has(BiometricSlot.class), true);
             _passwordReminderPreference.setVisible(slots.has(BiometricSlot.class));
             _backupPasswordChangePreference.setEnabled(!multiBackupPassword);

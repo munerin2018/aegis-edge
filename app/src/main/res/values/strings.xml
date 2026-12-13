@@ -187,6 +187,9 @@
     <string name="set_password_confirm">Please confirm the password</string>
     <string name="invalid_password">The password is incorrect</string>
     <string name="invalidated_biometrics">A change in your device\'s security settings has been detected. Please go to \"Aegis -> Settings -> Security -> Biometric unlock\" to disable and re-enable biometric unlock.</string>
+    <string name="biometric_not_set_up">Biometric unlock is not set up yet. Unlock with your password, then enable it in Settings -&gt; Security -&gt; Biometric unlock.</string>
+    <string name="biometric_no_fingerprints">No fingerprint or face is registered on this device yet. Register one in Android Settings -&gt; Biometrics and security, then return here.</string>
+    <string name="biometric_unavailable">Biometric unlock is unavailable on this device right now. Unlock with your password instead.</string>
     <string name="password_reminder">Please enter your password. We occasionally ask you to do this so that you don\'t forget it.</string>
     <string name="password_reminder_dialog_title">Biometric unlock by default</string>
     <string name="password_reminder_dialog_message">We occasionally prompt you to enter your password instead to ensure you haven\'t forgotten it and won\'t get locked out of your vault. After entering your password once, Aegis will default back to biometric unlock until it\'s time for another password reminder.</string>

@@ -145,6 +145,9 @@
     <string name="set_password_confirm">パスワードを確認してください</string>
     <string name="invalid_password">パスワードが違います</string>
     <string name="invalidated_biometrics">デバイスのセキュリティ設定の変更が検出されました。 「Aegis -&gt; 設定 -&gt; セキュリティ -&gt; 生体認証ロック解除」にアクセスして、生体認証ロックを無効にして再度有効にしてください。</string>
+    <string name="biometric_not_set_up">生体認証ロック解除がまだ設定されていません。パスワードでロック解除した後、設定 → セキュリティ → 生体認証ロック解除 で有効にしてください。</string>
+    <string name="biometric_no_fingerprints">この端末にはまだ指紋・顔が登録されていません。まず Android の設定 → 生体認証とセキュリティ で登録してから戻ってください。</string>
+    <string name="biometric_unavailable">現在この端末では生体認証ロック解除が利用できません。パスワードでロック解除してください。</string>
     <string name="password_reminder">パスワードを入力してください。パスワードを忘れないようにするために、時々確認します。</string>
     <string name="password_reminder_dialog_title">生体認証によるロック解除</string>
     <string name="password_reminder_dialog_message">パスワードを忘れて保管庫からロックされないようにするため、時々パスワードの入力を求めます。 パスワードを確認できたら、次の確認時まではデフォルト動作を生体認証でのロック解除に戻します。</string>
