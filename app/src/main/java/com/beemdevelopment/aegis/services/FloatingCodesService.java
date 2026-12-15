@@ -75,18 +75,12 @@ public class FloatingCodesService extends Service {
     public static boolean isRunning() { return running; }
 
     /**
-     * 保存された有効フラグを見てサービスを復元する。起動時(ユーザーロック解除後)から呼ぶ。
-     * オーバーレイ描画権限がない、またはユーザーがまだロックされている場合は何もしない。
+     * 画面端ショートカットを自動復元しないための残置メソッド。
+     * 再起動後・アプリ起動後に勝手に出さないよう、何もせず終了する。
+     * （表示する場合はメニューの「画面端の認証コードを開始」から開始する）
      */
     public static void restoreIfNeeded(Context context) {
-        if (!Settings.canDrawOverlays(context)) return;
-        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        if (!prefs.getBoolean(KEY_ENABLED, false)) return;
-        try {
-            ContextCompat.startForegroundService(context, new Intent(context, FloatingCodesService.class));
-        } catch (RuntimeException e) {
-            // 起動できない状態(ロック中・背景制限)なら次の USER_UNLOCKED で再試行する
-        }
+        // 自動復元はしない。再起動後・アプリ起動後に勝手に出さない。
     }
 
     private void setRunning(boolean active) {
@@ -105,13 +99,14 @@ public class FloatingCodesService extends Service {
             return START_NOT_STICKY;
         }
         positionPrefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-        // システムによる再起動(intent==null)の場合は、明示的に停止されていない限り復元する。
-        // メニューからの明示的な開始では、過去に停止フラグが残っていても起動できるようにする。
-        if (intent == null && !positionPrefs.getBoolean(KEY_ENABLED, false)) {
+        // 再起動直後など、システムによる自動再起動では画面端ショートカットを出さない。
+        // 表示する場合はメニューからの明示的な開始のみとする。
+        if (intent == null) {
+            positionPrefs.edit().putBoolean(KEY_ENABLED, false).commit();
             stopSelf();
             return START_NOT_STICKY;
         }
-        // シャットダウンやプロセス終了に備え、有効フラグを即時に保存する。
+        // 明示的な開始では有効フラグを保存する（メニュー表示の同期用。自動復元には使わない）。
         positionPrefs.edit().putBoolean(KEY_ENABLED, true).commit();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             getSystemService(NotificationManager.class).createNotificationChannel(
@@ -252,7 +247,11 @@ public class FloatingCodesService extends Service {
             });
             try {
                 windows.addView(shortcut, shortcutParams);
-                setExpanded(false);
+                // 起動直後はスライドさせず、幅を直接セットして静かに出す。
+                expanded = false;
+                shortcutParams.width = visibleWidth;
+                updateIconOffset(visibleWidth);
+                applyExpandedState();
                 setRunning(true);
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     shortcut.post(() -> shortcut.setSystemGestureExclusionRects(Collections.singletonList(
@@ -267,8 +266,8 @@ public class FloatingCodesService extends Service {
                 stopSelf();
             }
         }
-        // kill されてもシステムがサービスを復元し、保存された有効フラグから画面端のショートカットを再表示する。
-        return START_STICKY;
+        // 自動復元はしないため START_NOT_STICKY とする（プロセス終了後に勝手に出さない）。
+        return START_NOT_STICKY;
     }
 
     private void startDrag() {
