@@ -992,8 +992,9 @@ public class MainActivity extends AegisActivity implements EntryListView.Listene
             }
         }
 
-        // アプリ起動時に画面端ショートカットを自動復元しない（再起動後も同様に自動で出さない）。
-        // 表示する場合はメニューの「画面端の認証コードを開始」から開始する。
+        // アプリ起動時に画面端バーを静かに復元する（展開したアイコンは勝手に出さない）。
+        // 明示的に停止した場合は有効フラグが false のため復元されない。
+        FloatingCodesService.restoreIfNeeded(this);
 
         if (!_vaultManager.isVaultLoaded()) {
             startAuthActivity(false);

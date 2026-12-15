@@ -75,12 +75,20 @@ public class FloatingCodesService extends Service {
     public static boolean isRunning() { return running; }
 
     /**
-     * 画面端ショートカットを自動復元しないための残置メソッド。
-     * 再起動後・アプリ起動後に勝手に出さないよう、何もせず終了する。
-     * （表示する場合はメニューの「画面端の認証コードを開始」から開始する）
+     * 保存された有効フラグを見て、画面端バーを静かに復元する。
+     * 再起動後・アプリ起動後の両方から呼ばれる。展開したアイコンを勝手に
+     * スライド表示することはせず、細いバーとして表示する（サービス開始時はアニメーションなし）。
+     * オーバーレイ描画権限がない、またはユーザーがまだロックされている場合は何もしない。
      */
     public static void restoreIfNeeded(Context context) {
-        // 自動復元はしない。再起動後・アプリ起動後に勝手に出さない。
+        if (!Settings.canDrawOverlays(context)) return;
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        if (!prefs.getBoolean(KEY_ENABLED, false)) return;
+        try {
+            ContextCompat.startForegroundService(context, new Intent(context, FloatingCodesService.class));
+        } catch (RuntimeException e) {
+            // 起動できない状態(ロック中・背景制限)なら次の USER_UNLOCKED / アプリ起動で再試行する
+        }
     }
 
     private void setRunning(boolean active) {
@@ -99,14 +107,13 @@ public class FloatingCodesService extends Service {
             return START_NOT_STICKY;
         }
         positionPrefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-        // 再起動直後など、システムによる自動再起動では画面端ショートカットを出さない。
-        // 表示する場合はメニューからの明示的な開始のみとする。
-        if (intent == null) {
-            positionPrefs.edit().putBoolean(KEY_ENABLED, false).commit();
+        // システムによる再起動では、有効フラグが残っている場合にのみ静かに復元する。
+        // 明示的に停止した場合はフラグが false になり、自動では出さない。
+        if (intent == null && !positionPrefs.getBoolean(KEY_ENABLED, false)) {
             stopSelf();
             return START_NOT_STICKY;
         }
-        // 明示的な開始では有効フラグを保存する（メニュー表示の同期用。自動復元には使わない）。
+        // 有効フラグを即時に保存する（シャットダウン直後でも復元条件を残す）。
         positionPrefs.edit().putBoolean(KEY_ENABLED, true).commit();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             getSystemService(NotificationManager.class).createNotificationChannel(
@@ -266,8 +273,8 @@ public class FloatingCodesService extends Service {
                 stopSelf();
             }
         }
-        // 自動復元はしないため START_NOT_STICKY とする（プロセス終了後に勝手に出さない）。
-        return START_NOT_STICKY;
+        // プロセスが終了されても、有効フラグに基づいて静かに復元される（展開はしない）。
+        return START_STICKY;
     }
 
     private void startDrag() {
