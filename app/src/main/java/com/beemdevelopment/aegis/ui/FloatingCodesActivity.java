@@ -58,7 +58,11 @@ public class FloatingCodesActivity extends AegisActivity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        // 画面保護はアプリ設定に従う（OFFのときはスクリーンショットで画面端が黒くならない）。
+        // AegisActivity 側で設定ONの場合のみフラグが付くため、ここでは何もしない。
+        if (_prefs.isSecureScreenEnabled()) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        }
         getWindow().setGravity(Gravity.END | Gravity.TOP);
         WindowManager.LayoutParams window = getWindow().getAttributes();
         window.y = (int) (120 * getResources().getDisplayMetrics().density);

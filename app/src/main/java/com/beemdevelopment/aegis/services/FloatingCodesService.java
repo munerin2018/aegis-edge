@@ -230,7 +230,9 @@ public class FloatingCodesService extends Service {
                         updateRemoveTarget(isOverRemoveTarget(event));
                         return true;
                     }
-                    if (Math.abs(delta) >= 6 * density) {
+                    // 触れただけでは反応しないよう、横24dp以上の移動があり、
+                    // かつ横移動が主方向のときだけスワイプとして扱う。
+                    if (Math.abs(delta) >= 24 * density && Math.abs(delta) >= Math.abs(deltaY) * 2) {
                         swiped = true;
                         v.setPressed(false);
                         v.cancelLongPress();
