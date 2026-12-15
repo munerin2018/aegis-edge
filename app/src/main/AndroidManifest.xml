@@ -38,7 +38,7 @@
         <activity android:name=".ui.FloatingCodesActivity" android:exported="false"
             android:excludeFromRecents="true" android:launchMode="singleTask" android:taskAffinity="${applicationId}.floating"
             android:theme="@style/Theme.Aegis.FloatingCodes" />
-        <service android:name=".services.FloatingCodesService" android:exported="false"
+        <service android:name=".services.FloatingCodesService" android:directBootAware="true" android:exported="false"
             android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="User enabled floating shortcut for authentication codes" />
@@ -167,8 +167,10 @@
 
         <receiver
             android:name=".receivers.FloatingCodesBootReceiver"
+            android:directBootAware="true"
             android:exported="false">
             <intent-filter>
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.USER_UNLOCKED" />
             </intent-filter>

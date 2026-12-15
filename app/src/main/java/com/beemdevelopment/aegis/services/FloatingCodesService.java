@@ -10,6 +10,7 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.os.Build;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.drawable.GradientDrawable;
@@ -80,14 +81,38 @@ public class FloatingCodesService extends Service {
      * スライド表示することはせず、細いバーとして表示する（サービス開始時はアニメーションなし）。
      * オーバーレイ描画権限がない、またはユーザーがまだロックされている場合は何もしない。
      */
+    /** ロック解除前でも読めるデバイス保護ストレージの設定を返す。 */
+    public static SharedPreferences getDeviceProtectedPrefs(Context context) {
+        Context deContext = context;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            Context created = context.createDeviceProtectedStorageContext();
+            if (created != null) {
+                deContext = created;
+            }
+        }
+        // 既存の資格情報ストレージ設定があれば移行する（初回のみ）。
+        SharedPreferences cePrefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        SharedPreferences dePrefs = deContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        if (!dePrefs.contains(KEY_ENABLED) && cePrefs.contains(KEY_ENABLED)) {
+            dePrefs.edit()
+                    .putBoolean(KEY_ENABLED, cePrefs.getBoolean(KEY_ENABLED, false))
+                    .putBoolean("left", cePrefs.getBoolean("left", false))
+                    .putInt("top", cePrefs.getInt("top", 0))
+                    .putBoolean("hidden", cePrefs.getBoolean("hidden", false))
+                    .commit();
+        }
+        return dePrefs;
+    }
+
     public static void restoreIfNeeded(Context context) {
         if (!Settings.canDrawOverlays(context)) return;
-        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        SharedPreferences prefs = getDeviceProtectedPrefs(context);
         if (!prefs.getBoolean(KEY_ENABLED, false)) return;
         try {
             ContextCompat.startForegroundService(context, new Intent(context, FloatingCodesService.class));
         } catch (RuntimeException e) {
             // 起動できない状態(ロック中・背景制限)なら次の USER_UNLOCKED / アプリ起動で再試行する
+            Log.w("FloatingCodes", "Restore start failed, will retry on unlock/app launch", e);
         }
     }
 
@@ -106,7 +131,7 @@ public class FloatingCodesService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
-        positionPrefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        positionPrefs = getDeviceProtectedPrefs(this);
         // システムによる再起動では、有効フラグが残っている場合にのみ静かに復元する。
         // 明示的に停止した場合はフラグが false になり、自動では出さない。
         if (intent == null && !positionPrefs.getBoolean(KEY_ENABLED, false)) {
@@ -127,7 +152,7 @@ public class FloatingCodesService extends Service {
                 .setContentIntent(pending).setOngoing(true).build());
         if (shortcut == null) {
             windows = (WindowManager) getSystemService(WINDOW_SERVICE);
-            positionPrefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+            positionPrefs = getDeviceProtectedPrefs(this);
             onLeft = positionPrefs.getBoolean("left", false);
             // 起動時は収納状態(hidden)を引き継がず、通常のバーとして見える状態に戻す。
             // 収納状態を保存したまま復元すると、シャットダウン後に細い縁しか見えなくなる。
